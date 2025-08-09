@@ -1,0 +1,60 @@
+name: baseapp
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: .docker/app/Dockerfile
+    ports:
+      - "4000:4000"
+    volumes:
+      - .:/app
+    working_dir: /app
+    environment:
+      - MIX_ENV=dev
+      - DATABASE_URL=mysql://root:123456@db:3306/baseapp_dev
+      - SECRET_KEY_BASE=grNdyui78TXFA526vm3mDgzDwGJCRjrmS7zL8ZWIlt8TMfSTjJAxUszaZVk05ArO # Gere com 'docker compose run --rm app mix phx.gen.secret'
+      - GUARDIAN_SECRET_KEY=+iZIz6WTXok7gqHh3+H4CYBst7HVOg4gVwI3qBiOGgBtLKzE1oKNvK6WF5mX9I5R
+    depends_on:
+      db:
+        condition: service_healthy # Espera o banco estar 100% pronto
+    command: sh -c "mix deps.clean bcrypt_elixir && mix deps.get && mix deps.compile bcrypt_elixir --force && mix ecto.setup && mix phx.server"
+    networks:
+      - baseapp-net
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: 123456
+      MYSQL_DATABASE: database
+      MYSQL_USER: user
+      MYSQL_PASSWORD: 123456
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./.docker/mysql/data:/var/lib/mysql
+      # - ./.docker/mysql/my.cnf:/etc/mysql/my.cnf
+    networks:
+      - baseapp-net
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost" ]
+      interval: 2s
+      timeout: 2s
+      retries: 5
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: 123456
+    ports:
+      - "8888:80"
+    depends_on:
+      - db
+    networks:
+      - baseapp-net
+
+networks:
+  baseapp-net:
+    driver: bridge
